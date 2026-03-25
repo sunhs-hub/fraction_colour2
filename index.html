@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>分數填色小達人 - 多形狀挑戰</title>
+    <style>
+        :root {
+            --color-circle: #FFF176; /* 圓形-黃色 */
+            --color-square: #F8BBD0; /* 正方形-粉色 */
+            --color-rect: #D7CCC8;   /* 長方形-褐色 */
+            --border-dark: #5D4037;
+            --selected: #FF5252;
+        }
+
+        body {
+            font-family: "Microsoft JhengHei", sans-serif;
+            background-color: #f8f9fa;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+
+        .game-card {
+            background: white;
+            padding: 30px;
+            border-radius: 30px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+            text-align: center;
+            width: 420px;
+            position: relative;
+        }
+
+        .fraction-display {
+            display: inline-flex;
+            flex-direction: column;
+            align-items: center;
+            font-size: 3rem;
+            font-weight: bold;
+            margin: 10px 0;
+            color: #333;
+        }
+
+        .line { width: 60px; height: 5px; background: #333; margin: 5px 0; border-radius: 2px; }
+
+        .stage {
+            width: 300px;
+            height: 250px;
+            margin: 10px auto;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        svg { width: 100%; height: 100%; }
+
+        path, rect {
+            stroke: var(--border-dark);
+            stroke-width: 2;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        .active { fill: var(--selected) !important; }
+
+        .btn {
+            background: #4CAF50;
+            color: white;
+            border: none;
+            padding: 15px 50px;
+            border-radius: 50px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 5px #388E3C;
+            margin-top: 10px;
+        }
+
+        .btn:active { transform: translateY(3px); box-shadow: none; }
+        .btn:disabled { background: #bdc3c7; box-shadow: none; }
+
+        #summary {
+            display: none;
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: white;
+            border-radius: 30px;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+    </style>
+</head>
+<body>
+
+<div class="game-card">
+    <div id="summary">
+        <h2>🎉 完成挑戰！</h2>
+        <p id="final-res" style="font-size: 1.5rem;"></p>
+        <button class="btn" onclick="location.reload()">再玩一次</button>
+    </div>
+
+    <div style="display:flex; justify-content:space-between; color:#7f8c8d; font-weight:bold;">
+        <span>第 <span id="q-idx">1</span> / 10 題</span>
+        <span>得分：<span id="score">0</span></span>
+    </div>
+
+    <h2 id="shape-hint" style="margin: 15px 0 5px 0; color: #5d4037;">請塗出：</h2>
+
+    <div class="fraction-display">
+        <div id="num">?</div>
+        <div class="line"></div>
+        <div id="den">?</div>
+    </div>
+
+    <div class="stage">
+        <svg id="canvas" viewBox="0 0 100 100"></svg>
+    </div>
+
+    <button id="check-btn" class="btn" onclick="validate()">確認答案</button>
+    <div id="feedback" style="height: 30px; margin-top: 15px; font-weight: bold; font-size: 1.2rem;"></div>
+</div>
+
+<script>
+    let score = 0, qIdx = 0, pool = [], goal = 0;
+
+    function init() {
+        const shapes = ['circle', 'square', 'rect'];
+        let combos = [];
+        // 嚴格分母上限 10
+        shapes.forEach(s => {
+            for(let d=2; d<=10; d++) {
+                for(let n=1; n<d; n++) combos.push({ s, n, d });
+            }
+        });
+        // 隨機取出 10 題不重複
+        pool = combos.sort(() => Math.random() - 0.5).slice(0, 10);
+        drawStep();
+    }
+
+    function drawStep() {
+        const t = pool[qIdx];
+        goal = t.n;
+        document.getElementById('q-idx').textContent = qIdx + 1;
+        document.getElementById('num').textContent = t.n;
+        document.getElementById('den').textContent = t.d;
+        document.getElementById('feedback').textContent = "";
+        document.getElementById('check-btn').disabled = false;
+
+        const svg = document.getElementById('canvas');
+        svg.innerHTML = '';
+
+        if(t.s === 'circle') {
+            svg.setAttribute('viewBox', '0 0 100 100');
+            drawCircle(svg, t.d);
+        } else if(t.s === 'square') {
+            svg.setAttribute('viewBox', '0 0 100 100');
+            drawSquare(svg, t.d);
+        } else {
+            svg.setAttribute('viewBox', '0 0 200 100'); // 長方形寬度設為 200
+            drawRect(svg, t.d);
+        }
+    }
+
+    function drawCircle(svg, d) {
+        for (let i = 0; i < d; i++) {
+            const s = (i * 360 / d) - 90, e = ((i + 1) * 360 / d) - 90;
+            const x1 = 50 + 45 * Math.cos(Math.PI * s / 180), y1 = 50 + 45 * Math.sin(Math.PI * s / 180);
+            const x2 = 50 + 45 * Math.cos(Math.PI * e / 180), y2 = 50 + 45 * Math.sin(Math.PI * e / 180);
+            const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+            path.setAttribute("d", `M 50 50 L ${x1} ${y1} A 45 45 0 0 1 ${x2} ${y2} Z`);
+            path.style.fill = 'var(--color-circle)';
+            path.onclick = function() { this.classList.toggle('active'); };
+            svg.appendChild(path);
+        }
+    }
+
+    function drawSquare(svg, d) {
+        // 優化正方形分法
+        let cols = 1, rows = d;
+        if(d===4){cols=2; rows=2;} else if(d===6){cols=3; rows=2;} else if(d===8){cols=4; rows=2;} else if(d===9){cols=3; rows=3;} else if(d===10){cols=5; rows=2;}
+        const w = 80/cols, h = 80/rows;
+        for(let i=0; i<d; i++) {
+            const r = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+            r.setAttribute("x", 10 + (i % cols) * w); r.setAttribute("y", 10 + Math.floor(i / cols) * h);
+            r.setAttribute("width", w); r.setAttribute("height", h);
+            r.style.fill = 'var(--color-square)';
+            r.onclick = function() { this.classList.toggle('active'); };
+            svg.appendChild(r);
+        }
+    }
+
+    function drawRect(svg, d) {
+        // 長方形採水平長條分法
+        const w = 180 / d;
+        for(let i=0; i<d; i++) {
+            const r = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+            r.setAttribute("x", 10 + i * w); r.setAttribute("y", 10);
+            r.setAttribute("width", w); r.setAttribute("height", 80);
+            r.style.fill = 'var(--color-choco)';
+            r.onclick = function() { this.classList.toggle('active'); };
+            svg.appendChild(r);
+        }
+    }
+
+    function validate() {
+        const sel = document.querySelectorAll('.active').length;
+        const fb = document.getElementById('feedback');
+        document.getElementById('check-btn').disabled = true;
+
+        if(sel === goal) {
+            fb.innerHTML = "<span style='color:#2ecc71'>⭕ 答對了！太優秀了！</span>";
+            score += 10;
+            document.getElementById('score').textContent = score;
+        } else {
+            fb.innerHTML = `<span style='color:#e74c3c'>❌ 答錯了，正確應該塗 ${goal} 塊。</span>`;
+        }
+
+        setTimeout(() => {
+            qIdx++;
+            if(qIdx < 10) drawStep();
+            else {
+                document.getElementById('summary').style.display = 'flex';
+                document.getElementById('final-res').textContent = `得分：${score} / 100`;
+            }
+        }, 1200);
+    }
+
+    init();
+</script>
+</body>
+</html>
